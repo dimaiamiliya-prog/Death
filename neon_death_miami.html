@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>NEON DEATH: MIAMI — prototype</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#090914;color:#fff;font-family:system-ui,-apple-system,Arial}
+#wrap{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:8px}
+#top{width:min(96vw,900px);display:flex;justify-content:space-between;align-items:center;font-weight:800;letter-spacing:1px;color:#ff4fc8;text-shadow:0 0 12px #ff1ca8}
+#sub{font-size:11px;color:#9da0c8;letter-spacing:1px}
+canvas{width:min(96vw,900px);height:auto;max-height:70vh;aspect-ratio:16/10;background:#111426;border:2px solid #fc3cb8;box-shadow:0 0 22px #e51b9c55;image-rendering:pixelated;touch-action:none}
+#controls{width:min(96vw,900px);display:flex;justify-content:space-between;align-items:center;gap:12px;user-select:none}
+.pad{display:grid;grid-template-columns:repeat(3,48px);grid-template-rows:repeat(2,42px);gap:4px}
+button{border:1px solid #4d568c;background:#1a1d39;color:white;border-radius:10px;font-weight:800;font-size:17px;touch-action:none}
+.pad button{background:#202448}
+#pulse{height:86px;width:110px;border-color:#ff4fc8;color:#ff80d9;background:#3a123c;box-shadow:0 0 14px #f04cbd55}
+button:active{background:#67315e}
+#hint{font-size:11px;color:#a6a8c8;text-align:center}
+@media(min-width:700px){.pad{grid-template-columns:repeat(3,58px);grid-template-rows:repeat(2,48px)}}
+</style>
+</head>
+<body>
+<div id="wrap">
+ <div id="top"><div>NEON DEATH <span style="color:#fff">/ MIAMI</span><div id="sub">ARCADE PROTOTYPE · LEVEL 01</div></div><div id="status">НАЙДИ ВЫХОД</div></div>
+ <canvas id="game" width="800" height="500"></canvas>
+ <div id="controls">
+  <div class="pad">
+   <span></span><button data-key="up">▲</button><span></span>
+   <button data-key="left">◀</button><button data-key="down">▼</button><button data-key="right">▶</button>
+  </div>
+  <button id="pulse">PULSE<br><small>SPACE</small></button>
+ </div>
+ <div id="hint">На iPad: стрелки для движения · PULSE замораживает дронов на миг · На клавиатуре: WASD / стрелки + пробел</div>
+</div>
+<script>
+const c=document.getElementById('game'),ctx=c.getContext('2d'),statusEl=document.getElementById('status');
+const W=c.width,H=c.height,keys={},touch={up:false,down:false,left:false,right:false};
+let player={x:82,y:420,r:12,speed:2.65}, pulse=0, pulseCooldown=0, won=false, lost=false, t=0;
+const walls=[
+ [0,0,800,18],[0,482,800,18],[0,0,18,500],[782,0,18,500],
+ [155,70,18,175],[155,70,210,18],[345,70,18,95],
+ [470,18,18,155],[565,155,190,18],[565,155,18,180],
+ [250,310,18,172],[250,310,190,18],[440,310,18,100],
+ [80,190,65,18],[680,350,102,18]
+];
+let enemies=[
+ {x:400,y:125,ox:400,oy:125,range:75,phase:0,freeze:0},
+ {x:650,y:260,ox:650,oy:260,range:65,phase:1.8,freeze:0},
+ {x:365,y:400,ox:365,oy:400,range:75,phase:3.1,freeze:0}
+];
+const exit={x:735,y:440,r:20};
+function hitRect(x,y,r,rect){return x+r>rect[0]&&x-r<rect[0]+rect[2]&&y+r>rect[1]&&y-r<rect[1]+rect[3]}
+function blocked(x,y,r){return walls.some(a=>hitRect(x,y,r,a))}
+function movePlayer(dx,dy){let nx=player.x+dx,ny=player.y+dy;if(!blocked(nx,player.y,player.r))player.x=nx;if(!blocked(player.x,ny,player.r))player.y=ny}
+function activatePulse(){if(pulseCooldown<=0&&!won&&!lost){pulse=22;pulseCooldown=150;enemies.forEach(e=>{if(Math.hypot(e.x-player.x,e.y-player.y)<155)e.freeze=110})}}
+document.getElementById('pulse').addEventListener('pointerdown',e=>{e.preventDefault();activatePulse()});
+document.querySelectorAll('[data-key]').forEach(b=>{
+ const k=b.dataset.key;
+ b.addEventListener('pointerdown',e=>{e.preventDefault();touch[k]=true;b.setPointerCapture(e.pointerId)});
+ ['pointerup','pointercancel','lostpointercapture'].forEach(ev=>b.addEventListener(ev,()=>touch[k]=false));
+});
+window.addEventListener('keydown',e=>{keys[e.key.toLowerCase()]=true;if(e.code==='Space'){e.preventDefault();activatePulse()}});
+window.addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
+function reset(){player={x:82,y:420,r:12,speed:2.65};enemies.forEach((e,i)=>{e.freeze=0;e.x=e.ox;e.y=e.oy;e.phase=i*1.8});pulse=0;pulseCooldown=0;won=false;lost=false;statusEl.textContent='НАЙДИ ВЫХОД'}
+function update(){
+ t++;if(won||lost)return;
+ let dx=(keys.arrowright||keys.d||touch.right?1:0)-(keys.arrowleft||keys.a||touch.left?1:0);
+ let dy=(keys.arrowdown||keys.s||touch.down?1:0)-(keys.arrowup||keys.w||touch.up?1:0);
+ if(dx&&dy){dx*=.707;dy*=.707}movePlayer(dx*player.speed,dy*player.speed);
+ if(pulse>0)pulse--;if(pulseCooldown>0)pulseCooldown--;
+ enemies.forEach(e=>{
+  if(e.freeze>0){e.freeze--;return}
+  let d=Math.hypot(player.x-e.x,player.y-e.y);
+  if(d<145){let vx=(player.x-e.x)/(d||1),vy=(player.y-e.y)/(d||1);let nx=e.x+vx*.78,ny=e.y+vy*.78;if(!blocked(nx,ny,10)){e.x=nx;e.y=ny}}
+  else {e.x=e.ox+Math.cos(t*.018+e.phase)*e.range;e.y=e.oy+Math.sin(t*.023+e.phase)*e.range*.55}
+  if(d<19){lost=true;statusEl.textContent='ПЕРЕЗАПУСК · TAP';}
+ });
+ if(Math.hypot(player.x-exit.x,player.y-exit.y)<27){won=true;statusEl.textContent='УРОВЕНЬ ПРОЙДЕН ★'}
+}
+function draw(){
+ ctx.clearRect(0,0,W,H);
+ ctx.fillStyle='#111426';ctx.fillRect(0,0,W,H);
+ ctx.strokeStyle='#202541';ctx.lineWidth=1;
+ for(let x=0;x<W;x+=25){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,H);ctx.stroke()}
+ for(let y=0;y<H;y+=25){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(W,y);ctx.stroke()}
+ // decorative neon floor strips
+ ctx.fillStyle='#241a38';ctx.fillRect(30,35,740,430);
+ ctx.fillStyle='#12172b';ctx.fillRect(38,43,724,414);
+ walls.forEach((a,i)=>{ctx.fillStyle='#34395b';ctx.fillRect(...a);ctx.fillStyle=i%2?'#ff4fc8':'#25d9e8';ctx.fillRect(a[0],a[1],a[2],3)});
+ // exit
+ ctx.save();ctx.shadowBlur=20;ctx.shadowColor='#36f6b2';ctx.strokeStyle='#36f6b2';ctx.lineWidth=3;ctx.beginPath();ctx.arc(exit.x,exit.y,exit.r,0,Math.PI*2);ctx.stroke();ctx.fillStyle='#36f6b255';ctx.fill();ctx.restore();
+ ctx.fillStyle='#8effd7';ctx.font='bold 12px monospace';ctx.fillText('EXIT',710,405);
+ enemies.forEach(e=>{
+  ctx.save();ctx.shadowBlur=e.freeze?24:12;ctx.shadowColor=e.freeze?'#48eaff':'#ffb347';
+  ctx.fillStyle=e.freeze?'#48eaff':'#ffb347';ctx.beginPath();ctx.arc(e.x,e.y,10,0,Math.PI*2);ctx.fill();
+  ctx.fillStyle='#14152b';ctx.fillRect(e.x-5,e.y-2,10,4);ctx.restore();
+ });
+ if(pulse>0){ctx.strokeStyle='#4cecff';ctx.lineWidth=4;ctx.globalAlpha=pulse/22;ctx.beginPath();ctx.arc(player.x,player.y,155*(1-pulse/45),0,Math.PI*2);ctx.stroke();ctx.globalAlpha=1}
+ ctx.save();ctx.shadowBlur=18;ctx.shadowColor='#ff4fc8';ctx.fillStyle='#ff4fc8';ctx.beginPath();ctx.arc(player.x,player.y,player.r,0,Math.PI*2);ctx.fill();ctx.fillStyle='#fff';ctx.fillRect(player.x-4,player.y-3,8,3);ctx.restore();
+ if(won||lost){ctx.fillStyle='#090914dd';ctx.fillRect(0,0,W,H);ctx.textAlign='center';ctx.fillStyle=won?'#53ffd0':'#ff5abf';ctx.font='bold 38px monospace';ctx.fillText(won?'LEVEL CLEAR':'TRY AGAIN',W/2,H/2-8);ctx.fillStyle='#fff';ctx.font='16px monospace';ctx.fillText('Нажми на экран, чтобы начать заново',W/2,H/2+30);ctx.textAlign='left'}
+ ctx.fillStyle='#a8abc9';ctx.font='12px monospace';ctx.fillText('PULSE '+(pulseCooldown<=0?'READY':'CHARGING'),28,470);
+}
+c.addEventListener('pointerdown',()=>{if(won||lost)reset()});
+function loop(){update();draw();requestAnimationFrame(loop)}loop();
+</script>
+</body></html>
